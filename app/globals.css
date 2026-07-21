@@ -1089,6 +1089,108 @@ input {
   min-height: 440px;
 }
 
+/* Hidden input that summons the virtual keyboard on touch devices.
+   16px font prevents iOS focus-zoom; kept 1px and transparent, not
+   display:none, so it stays focusable. */
+.mobile-input {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  opacity: 0;
+  z-index: -1;
+}
+
+/* Drifting starfield behind the battle — parallax layers that scroll
+   DOWNWARD (we fly up). Each layer is a repeating gradient tile animated
+   with transform:translateY (compositor-only; background-position repaints
+   the whole arena every frame and was a jank source). */
+.starfield {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+.sf-far {
+  top: -210px;
+  background-image:
+    radial-gradient(1px 1px at 22px 34px, rgba(255, 255, 255, 0.9), transparent 55%),
+    radial-gradient(1px 1px at 96px 120px, rgba(255, 255, 255, 0.6), transparent 55%),
+    radial-gradient(1px 1px at 168px 58px, rgba(180, 210, 255, 0.7), transparent 55%),
+    radial-gradient(1px 1px at 60px 172px, rgba(255, 255, 255, 0.5), transparent 55%),
+    radial-gradient(1px 1px at 210px 150px, rgba(200, 190, 255, 0.6), transparent 55%);
+  background-size: 260px 210px;
+  opacity: 0.55;
+  animation: sf-far 50s linear infinite;
+}
+
+@keyframes sf-far {
+  to {
+    transform: translateY(210px);
+  }
+}
+
+.sf-near {
+  top: -240px;
+  background-image:
+    radial-gradient(1.6px 1.6px at 50px 80px, rgba(255, 255, 255, 0.95), transparent 55%),
+    radial-gradient(1.4px 1.4px at 200px 40px, rgba(190, 225, 255, 0.85), transparent 55%),
+    radial-gradient(1.8px 1.8px at 130px 190px, rgba(255, 255, 255, 0.8), transparent 55%);
+  background-size: 320px 240px;
+  opacity: 0.7;
+  animation: sf-near 20s linear infinite;
+}
+
+@keyframes sf-near {
+  to {
+    transform: translateY(240px);
+  }
+}
+
+/* Warp rush — elongated star streaks that flash on during the 1s wave-clear
+   window, selling "the ship surges forward". */
+.sf-warp {
+  top: -260px;
+  background-image:
+    radial-gradient(1.5px 70px at 40px 90px, rgba(200, 230, 255, 0.9), transparent 60%),
+    radial-gradient(1.5px 90px at 150px 40px, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1.5px 60px at 250px 140px, rgba(180, 200, 255, 0.8), transparent 60%),
+    radial-gradient(1.5px 80px at 90px 200px, rgba(255, 255, 255, 0.6), transparent 60%);
+  background-size: 300px 260px;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.raid[data-warp="true"] .sf-warp {
+  opacity: 0.9;
+  animation: sf-warp 0.45s linear infinite;
+}
+
+@keyframes sf-warp {
+  to {
+    transform: translateY(260px);
+  }
+}
+
 .raid-top {
   display: flex;
   align-items: baseline;
@@ -1118,31 +1220,139 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+/* Vertical battlefield — enemy at the top, word in the middle, player at
+   the bottom. Clearing a wave "advances" the ship (warp streaks + banner). */
 .battlefield {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: clamp(14px, 3vw, 36px);
-  margin-top: clamp(24px, 4vh, 44px);
-  min-height: 240px;
+  gap: clamp(10px, 2vh, 22px);
+  margin-top: clamp(12px, 2vh, 24px);
+  min-height: 460px;
 }
 
 .fighter {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: clamp(120px, 18vw, 200px);
+  gap: 8px;
+  width: clamp(150px, 24vw, 230px);
   flex-shrink: 0;
 }
 
+.ship-wrap {
+  position: relative;
+}
+
+/* Player starfighter — SVG art in components/Ships.tsx, faces up. */
 .ship {
-  width: 0;
-  height: 0;
-  border-top: 24px solid transparent;
-  border-bottom: 24px solid transparent;
-  border-left: 42px solid var(--c1);
-  filter: drop-shadow(0 0 14px var(--c1));
+  position: relative;
+  width: clamp(84px, 11vw, 118px);
+  height: clamp(84px, 11vw, 118px);
+  --ec: var(--c1);
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--c1) 85%, transparent));
+}
+
+.ship svg,
+.eship svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Twin engine exhausts trailing below the ship. */
+.ship-wrap::before,
+.ship-wrap::after {
+  content: "";
+  position: absolute;
+  bottom: -13%;
+  width: 7%;
+  height: 28%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--hot), transparent);
+  filter: blur(1px) drop-shadow(0 0 10px var(--hot));
+  transform-origin: top center;
+  will-change: transform;
+  animation: flame-flicker 0.24s ease-in-out infinite alternate;
+}
+
+.ship-wrap::before {
+  left: 41%;
+}
+
+.ship-wrap::after {
+  left: 52%;
+  animation-delay: 0.12s;
+}
+
+@keyframes flame-flicker {
+  from {
+    transform: scaleY(0.6);
+    opacity: 0.65;
+  }
+  to {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
+}
+
+/* Firing recoil — quick kick + brightness pop on every correct key. */
+.ship-wrap.fire {
+  animation: ship-fire 0.14s ease-out;
+}
+
+@keyframes ship-fire {
+  35% {
+    transform: translateY(3px) scale(0.985);
+    filter: brightness(1.7);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Typo overload — the fighter strains: red glow, jolt, engines sputter. */
+.ship-wrap.overload .ship {
+  animation: ship-overload 0.5s ease-out;
+}
+
+.ship-wrap.overload::before,
+.ship-wrap.overload::after {
+  animation: flame-sputter 0.5s ease-out;
+}
+
+@keyframes ship-overload {
+  15% {
+    transform: translate(-5px, 3px) rotate(-3deg);
+    filter: drop-shadow(0 0 20px var(--err)) brightness(1.8) saturate(0.5);
+  }
+  40% {
+    transform: translate(4px, 4px) rotate(2deg);
+    filter: drop-shadow(0 0 14px var(--err)) brightness(0.7);
+  }
+  70% {
+    transform: translate(-2px, 1px);
+    filter: drop-shadow(0 0 12px var(--err)) brightness(1.3);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes flame-sputter {
+  25% {
+    transform: scaleY(0.12);
+    opacity: 0.3;
+  }
+  55% {
+    transform: scaleY(0.85);
+    opacity: 0.9;
+  }
+  80% {
+    transform: scaleY(0.25);
+    opacity: 0.4;
+  }
 }
 
 .fighter.lunge {
@@ -1151,10 +1361,10 @@ input {
 
 @keyframes lunge {
   30% {
-    transform: translateX(34px);
+    transform: translateY(-30px);
   }
   100% {
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -1176,11 +1386,11 @@ input {
   }
 }
 
-.monster-side {
+.enemy-side {
   transition: opacity 0.3s;
 }
 
-.monster-side.dying {
+.enemy-side.dying {
   animation: dying 0.9s ease-out forwards;
 }
 
@@ -1195,23 +1405,60 @@ input {
   }
 }
 
-.monster-emoji-wrap {
+.enemy-wrap {
   display: inline-block;
 }
 
-.monster-emoji {
-  display: inline-block;
-  font-size: clamp(56px, 9vw, 92px);
-  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c2) 80%, transparent));
-  animation: monster-idle 2.4s ease-in-out infinite;
+/* Enemy starships — SVG art in components/Ships.tsx, all facing down.
+   Root carries size + glow + the --ec color the SVG part classes read. */
+.eship {
+  position: relative;
+  width: clamp(84px, 12vw, 128px);
+  height: clamp(84px, 12vw, 128px);
+  --ec: var(--c2);
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--ec) 80%, transparent));
+  will-change: transform;
+  animation: ship-idle 2.4s ease-in-out infinite;
 }
 
-.raid[data-boss="true"] .monster-emoji {
-  font-size: clamp(70px, 11vw, 116px);
-  filter: drop-shadow(0 0 26px var(--err));
+/* Boss dreadnought — oversized, error-red glow. */
+.eship--dreadnought {
+  width: clamp(120px, 17vw, 180px);
+  height: clamp(120px, 17vw, 180px);
+  --ec: var(--err);
 }
 
-@keyframes monster-idle {
+/* Shared SVG part styles — dark hull, neon outline, lit details. */
+.svg-hull {
+  fill: color-mix(in srgb, var(--ec) 22%, #070b1e);
+  stroke: var(--ec);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.svg-stroke {
+  fill: none;
+  stroke: var(--ec);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.65;
+}
+
+.svg-accent {
+  fill: var(--ec);
+}
+
+.svg-cockpit {
+  fill: color-mix(in srgb, var(--ec) 40%, #0a1230);
+  stroke: color-mix(in srgb, var(--ec) 65%, #fff);
+  stroke-width: 1.5;
+}
+
+.svg-glow {
+  fill: color-mix(in srgb, var(--ec) 45%, #fff);
+}
+
+@keyframes ship-idle {
   0%,
   100% {
     transform: translateY(0);
@@ -1221,40 +1468,40 @@ input {
   }
 }
 
-.monster-emoji-wrap.flinch {
+.enemy-wrap.flinch {
   animation: flinch 0.12s linear;
 }
 
 @keyframes flinch {
   50% {
-    transform: translateX(7px) scale(0.97);
+    transform: translateY(-6px) scale(0.97);
   }
 }
 
-.monster-emoji-wrap.hit {
+.enemy-wrap.hit {
   animation: mhit 0.22s ease-out;
 }
 
 @keyframes mhit {
   30% {
-    transform: translateX(16px) rotate(5deg);
+    transform: translateY(-14px) rotate(3deg);
     filter: brightness(2.4);
   }
   100% {
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
-.monster-emoji-wrap.attack {
+.enemy-wrap.attack {
   animation: mattack 0.3s ease-in;
 }
 
 @keyframes mattack {
   40% {
-    transform: translateX(-52px) scale(1.1);
+    transform: translateY(48px) scale(1.08);
   }
   100% {
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -1290,7 +1537,7 @@ input {
   }
 }
 
-.monster-hp {
+.enemy-hp {
   background: linear-gradient(90deg, var(--err), var(--c2));
   box-shadow: 0 0 10px color-mix(in srgb, var(--err) 60%, transparent);
 }
@@ -1303,9 +1550,13 @@ input {
   overflow: hidden;
 }
 
+/* Fills via scaleX, not width — width animates layout every frame. */
 .gauge-fill {
   height: 100%;
-  width: 0;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
   background: linear-gradient(90deg, var(--hot), var(--err));
   box-shadow: 0 0 8px var(--err);
   animation-name: gauge-fill;
@@ -1315,10 +1566,10 @@ input {
 
 @keyframes gauge-fill {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 
@@ -1329,7 +1580,7 @@ input {
 }
 
 .raid-hint {
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
 .wave-banner {
@@ -1361,11 +1612,7 @@ input {
 
 @media (max-width: 720px) {
   .battlefield {
-    flex-direction: column;
-    gap: 26px;
-  }
-  .raid-word {
-    order: -1;
+    min-height: 420px;
   }
 }
 
@@ -1377,7 +1624,10 @@ input {
   .blob,
   .tagline em,
   .progress-beam,
-  .monster-emoji,
+  .eship,
+  .ship-wrap::before,
+  .ship-wrap::after,
+  .sf,
   .kb-key.next,
   .hf.on,
   .player-hp.low,

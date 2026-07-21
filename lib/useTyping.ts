@@ -146,6 +146,18 @@ export function useTyping(options: TypingOptions) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Hidden mobile input: its trusted printable/Backspace keydowns are
+      // replayed as synthetic events by the shell's input handler — skip the
+      // originals so characters aren't double-counted. Enter/Escape only
+      // arrive as trusted keys, so they pass through.
+      if (
+        e.isTrusted &&
+        e.key !== "Enter" &&
+        e.key !== "Escape" &&
+        (e.target as HTMLElement | null)?.dataset?.ntaMobile !== undefined
+      ) {
+        return;
+      }
       const o = opts.current;
       const s = st.current;
       if (o.enabled === false) return;

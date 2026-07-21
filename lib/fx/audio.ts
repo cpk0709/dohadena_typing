@@ -165,7 +165,7 @@ export class SoundEngine {
     }
   }
 
-  /** RAID: monster death — long noise boom + falling sub. */
+  /** RAID: enemy ship destroyed — long noise boom + falling sub. */
   explosion(): void {
     if (!this.enabled) return;
     const ctx = this.ensure();

@@ -6,31 +6,32 @@ import { translateWord } from "@/lib/content/dictionary";
 import type { LangChoice } from "@/lib/i18n";
 import { useTyping, type FxBus } from "@/lib/useTyping";
 import TypingLine from "@/components/TypingLine";
+import { PlayerShipArt, EnemyShipArt, type EnemyShape } from "@/components/Ships";
 
-interface Monster {
-  emoji: string;
+interface EnemyShip {
+  shape: EnemyShape;
   name: string;
 }
 
-const MONSTERS: Monster[] = [
-  { emoji: "👾", name: "GLITCH IMP" },
-  { emoji: "🤖", name: "STEEL DRONE" },
-  { emoji: "🐙", name: "VOID KRAKEN" },
-  { emoji: "👹", name: "NEON OGRE" },
-  { emoji: "🐲", name: "CYBER DRAKE" },
+const ENEMIES: EnemyShip[] = [
+  { shape: "dart", name: "DART SCOUT" },
+  { shape: "wing", name: "TWIN FIGHTER" },
+  { shape: "saucer", name: "ION SAUCER" },
+  { shape: "viper", name: "VOID VIPER" },
+  { shape: "cruiser", name: "PLASMA CRUISER" },
 ];
-const BOSS: Monster = { emoji: "💀", name: "DEATH.EXE" };
+const BOSS: EnemyShip = { shape: "dreadnought", name: "DREADNOUGHT.EXE" };
 
 const PLAYER_MAX = 100;
 const TYPO_DMG = 8;
 
-type Phase = "fight" | "spawn" | "dead";
+type Phase = "ready" | "fight" | "spawn" | "dead";
 
 function isBossWave(wave: number): boolean {
   return wave % 5 === 0;
 }
 
-function monsterMax(wave: number): number {
+function enemyMax(wave: number): number {
   const base = 18 + wave * 8;
   return Math.round(isBossWave(wave) ? base * 1.8 : base);
 }
@@ -52,20 +53,21 @@ export default function RaidMode({
   const [wave, setWave] = useState(1);
   const [kills, setKills] = useState(0);
   const [playerHp, setPlayerHp] = useState(PLAYER_MAX);
-  const [monsterHp, setMonsterHp] = useState(monsterMax(1));
-  const [phase, setPhase] = useState<Phase>("fight");
+  const [enemyHp, setEnemyHp] = useState(enemyMax(1));
+  const [phase, setPhase] = useState<Phase>("ready");
   const [cycle, setCycle] = useState(0);
 
   const playerRef = useRef<HTMLDivElement>(null);
-  const monsterRef = useRef<HTMLDivElement>(null);
+  const shipRef = useRef<HTMLDivElement>(null);
+  const enemyRef = useRef<HTMLDivElement>(null);
   // Mutable mirrors so damage math never runs inside setState updaters.
   const hpRef = useRef(PLAYER_MAX);
-  const mhpRef = useRef(monsterMax(1));
+  const ehpRef = useRef(enemyMax(1));
   const wordMissRef = useRef(false);
 
   const boss = isBossWave(wave);
-  const monster = boss ? BOSS : MONSTERS[(wave - 1) % MONSTERS.length];
-  const monsterHpMax = monsterMax(wave);
+  const enemy = boss ? BOSS : ENEMIES[(wave - 1) % ENEMIES.length];
+  const enemyHpMax = enemyMax(wave);
   const attackInterval = Math.max(7 - wave * 0.35, 3);
   const attackDmg = boss ? 18 : 12;
 
@@ -103,18 +105,40 @@ export default function RaidMode({
   const typing = useTyping({
     fx,
     initialTarget: "",
-    enabled: phase === "fight",
+    enabled: phase === "fight" || phase === "ready",
     baseEffects: false,
     holdOnComplete: false,
     celebrateOnComplete: false,
     onChar: (ev) => {
+      // The raid stays idle until the first keystroke arms the enemy.
+      if (phase === "ready") setPhase("fight");
       if (ev.correct) {
-        const p = rectCenter(playerRef.current);
-        fx.engine()?.beam(p.x, p.y - 8, ev.x, ev.y, fx.colors.primary, 3);
+        const engine = fx.engine();
+        const ship = shipRef.current?.getBoundingClientRect();
+        const p = rectCenter(shipRef.current ?? playerRef.current);
+        // Alternate wingtip cannons; lasers rake across the enemy hull.
+        const side = ev.index % 2 === 0 ? -1 : 1;
+        const mx = ship ? p.x + side * ship.width * 0.34 : p.x;
+        const my = ship ? ship.top + ship.height * 0.6 : p.y;
+        const e = rectCenter(enemyRef.current);
+        const tx = e.x + (Math.random() - 0.5) * 44;
+        const ty = e.y + (Math.random() - 0.5) * 28;
+        const heat = Math.min(ev.combo / 25, 1);
+        engine?.beam(mx, my, tx, ty, fx.colors.primary, 3 + heat * 2);
+        engine?.shockwave(tx, ty, {
+          radius: 26 + heat * 26,
+          width: 2,
+          color: fx.colors.primary,
+        });
+        if (ev.combo >= 10 && ev.combo % 5 === 0) {
+          engine?.slash(tx, ty, fx.colors.secondary, 26);
+        }
         fx.sound()?.laser(ev.combo);
-        retrigger(monsterRef.current, "flinch");
+        retrigger(shipRef.current, "fire");
+        retrigger(enemyRef.current, "flinch");
       } else {
         wordMissRef.current = true;
+        retrigger(shipRef.current, "overload");
         playerHit(TYPO_DMG);
       }
     },
@@ -122,7 +146,7 @@ export default function RaidMode({
       const crit = !wordMissRef.current;
       wordMissRef.current = false;
       const dmg = word.length * (crit ? 2 : 1);
-      const m = rectCenter(monsterRef.current);
+      const m = rectCenter(enemyRef.current);
       fx.engine()?.slash(m.x, m.y, crit ? fx.colors.hot : fx.colors.primary, crit ? 60 : 44);
       fx.engine()?.floatText(
         m.x,
@@ -133,11 +157,11 @@ export default function RaidMode({
       );
       fx.sound()?.impact(crit);
       retrigger(playerRef.current, "lunge");
-      retrigger(monsterRef.current, "hit");
+      retrigger(enemyRef.current, "hit");
 
-      const nhp = Math.max(mhpRef.current - dmg, 0);
-      mhpRef.current = nhp;
-      setMonsterHp(nhp);
+      const nhp = Math.max(ehpRef.current - dmg, 0);
+      ehpRef.current = nhp;
+      setEnemyHp(nhp);
 
       if (nhp <= 0) {
         setPhase("spawn");
@@ -151,8 +175,8 @@ export default function RaidMode({
           const heal = Math.min(hpRef.current + 10, PLAYER_MAX);
           hpRef.current = heal;
           setPlayerHp(heal);
-          mhpRef.current = monsterMax(nw);
-          setMonsterHp(monsterMax(nw));
+          ehpRef.current = enemyMax(nw);
+          setEnemyHp(enemyMax(nw));
           setWave(nw);
           setPhase("fight");
           setCycle((c) => c + 1);
@@ -170,11 +194,11 @@ export default function RaidMode({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Monster attack gauge: strikes when the timer elapses, then rearms.
+  // Enemy attack gauge: strikes when the timer elapses, then rearms.
   useEffect(() => {
     if (phase !== "fight") return;
     const id = window.setTimeout(() => {
-      retrigger(monsterRef.current, "attack");
+      retrigger(enemyRef.current, "attack");
       playerHit(attackDmg);
       setCycle((c) => c + 1);
     }, attackInterval * 1000);
@@ -183,13 +207,13 @@ export default function RaidMode({
 
   const restart = useCallback(() => {
     hpRef.current = PLAYER_MAX;
-    mhpRef.current = monsterMax(1);
+    ehpRef.current = enemyMax(1);
     wordMissRef.current = false;
     setPlayerHp(PLAYER_MAX);
-    setMonsterHp(monsterMax(1));
+    setEnemyHp(enemyMax(1));
     setWave(1);
     setKills(0);
-    setPhase("fight");
+    setPhase("ready");
     setCycle((c) => c + 1);
     typing.resetSession();
     typing.loadTarget(waveWord(1));
@@ -206,7 +230,12 @@ export default function RaidMode({
   }, [phase, restart]);
 
   return (
-    <main className="arena raid" data-boss={boss}>
+    <main className="arena raid" data-boss={boss} data-warp={phase === "spawn"}>
+      <div className="starfield" aria-hidden>
+        <i className="sf sf-far" />
+        <i className="sf sf-near" />
+        <i className="sf sf-warp" />
+      </div>
       <div className="raid-top">
         <span className="raid-wave" key={`w-${wave}`}>
           WAVE {wave}
@@ -219,16 +248,32 @@ export default function RaidMode({
       </div>
 
       <div className="battlefield">
-        <div className="fighter" ref={playerRef}>
-          <div className="ship" />
+        <div
+          className={`fighter enemy-side${phase === "spawn" ? " dying" : ""}`}
+          key={`m-${wave}`}
+        >
+          <div className="enemy-wrap" ref={enemyRef}>
+            <div className={`eship eship--${enemy.shape}`}>
+              <EnemyShipArt shape={enemy.shape} />
+            </div>
+          </div>
           <div className="hp-bar">
             <div
-              className={`hp-fill player-hp${playerHp <= 30 ? " low" : ""}`}
-              style={{ width: `${(playerHp / PLAYER_MAX) * 100}%` }}
+              className="hp-fill enemy-hp"
+              style={{ width: `${(enemyHp / enemyHpMax) * 100}%` }}
             />
           </div>
+          <div className="gauge">
+            {phase === "fight" && (
+              <div
+                className="gauge-fill"
+                key={`g-${cycle}`}
+                style={{ animationDuration: `${attackInterval}s` }}
+              />
+            )}
+          </div>
           <span className="fighter-name">
-            YOU · {playerHp}/{PLAYER_MAX}
+            {enemy.name} · {enemyHp}/{enemyHpMax}
           </span>
         </div>
 
@@ -247,42 +292,34 @@ export default function RaidMode({
           )}
           <p className="hint raid-hint">
             {phase === "dead"
-              ? "The arena claims another..."
-              : "Type the word to fire — typos and the gauge hurt YOU"}
+              ? "Your fighter drifts into the void..."
+              : phase === "ready"
+                ? "Type the first letter to engage — the enemy holds fire until you do"
+                : "Type the word to fire lasers — typos and the charge gauge damage YOUR ship"}
           </p>
         </div>
 
-        <div
-          className={`fighter monster-side${phase === "spawn" ? " dying" : ""}`}
-          key={`m-${wave}`}
-        >
-          <div className="monster-emoji-wrap" ref={monsterRef}>
-            <span className="monster-emoji">{monster.emoji}</span>
+        <div className="fighter" ref={playerRef}>
+          <div className="ship-wrap" ref={shipRef}>
+            <div className="ship">
+              <PlayerShipArt />
+            </div>
           </div>
           <div className="hp-bar">
             <div
-              className="hp-fill monster-hp"
-              style={{ width: `${(monsterHp / monsterHpMax) * 100}%` }}
+              className={`hp-fill player-hp${playerHp <= 30 ? " low" : ""}`}
+              style={{ width: `${(playerHp / PLAYER_MAX) * 100}%` }}
             />
           </div>
-          <div className="gauge">
-            {phase === "fight" && (
-              <div
-                className="gauge-fill"
-                key={`g-${cycle}`}
-                style={{ animationDuration: `${attackInterval}s` }}
-              />
-            )}
-          </div>
           <span className="fighter-name">
-            {monster.name} · {monsterHp}/{monsterHpMax}
+            YOU · {playerHp}/{PLAYER_MAX}
           </span>
         </div>
       </div>
 
       {phase === "dead" && (
         <div className="result-card" role="dialog" aria-label="game over">
-          <h2 className="gameover-title">GAME OVER</h2>
+          <h2 className="gameover-title">SHIP LOST</h2>
           <div className="result-grid">
             <div>
               <span>WAVE</span>

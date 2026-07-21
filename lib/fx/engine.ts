@@ -307,7 +307,7 @@ export class FXEngine {
     this.shockwave(x, y, { radius: size * 2, width: 3, color });
   }
 
-  /** RAID: multi-ring, multi-color detonation (monster kill, game over). */
+  /** RAID: multi-ring, multi-color detonation (enemy ship kill, game over). */
   explosion(x: number, y: number, scale = 1): void {
     const k = Math.max(this.intensity, 0.25) * scale;
     const palette = [

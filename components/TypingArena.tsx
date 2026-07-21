@@ -47,7 +47,7 @@ const MODES: { id: ModeId; label: string; desc: string }[] = [
   { id: "words", label: "WORDS", desc: "단어 반사속도 · 끊김 없는 연속 세트" },
   { id: "quotes", label: "QUOTES", desc: "명언 · 영화 대사 타이핑" },
   { id: "long", label: "LONGFORM", desc: "고전 소설 도입부 장문 타이핑" },
-  { id: "raid", label: "RAID", desc: "타이핑 전투 게임 · 몬스터를 물리쳐라" },
+  { id: "raid", label: "RAID", desc: "타이핑 우주 함대전 · 적 함선을 격추하라" },
 ];
 
 export default function TypingArena() {
@@ -56,15 +56,18 @@ export default function TypingArena() {
   const [themeIdx, setThemeIdx] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
   const [fxLevel, setFxLevel] = useState(80);
-  const [combo, setCombo] = useState(0);
+  // Boolean, not the raw combo — storing the combo number here re-rendered
+  // the whole shell (header/tabs/footer/mode) on every keystroke.
+  const [overdrive, setOverdrive] = useState(false);
+  const [touchDevice, setTouchDevice] = useState(false);
 
   const theme = THEMES[themeIdx];
-  const overdrive = combo >= 25;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<FXEngine | null>(null);
   const soundRef = useRef<SoundEngine | null>(null);
   const flashRef = useRef<HTMLDivElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -78,6 +81,9 @@ export default function TypingArena() {
     if (savedLang && LANG_OPTIONS.some((l) => l.id === savedLang)) {
       setLang(savedLang as LangChoice);
     }
+    setTouchDevice(
+      window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window,
+    );
     return () => engine.destroy();
   }, []);
 
@@ -119,10 +125,45 @@ export default function TypingArena() {
       flash,
       colors: theme.colors,
       fxScale: fxLevel / 100,
-      reportCombo: setCombo,
+      reportCombo: (c: number) => setOverdrive(c >= 25),
     }),
     [flash, theme, fxLevel],
   );
+
+  // ---- Mobile typing: virtual keyboards don't emit reliable keydown events,
+  // so a hidden input (summoned by tapping the arena) captures text and
+  // replays it as synthetic keydowns for useTyping. The sentinel space lets
+  // Android report backspace as a deletion. Trusted printable/Backspace
+  // keydowns from this input are ignored by useTyping (data-nta-mobile)
+  // to avoid double-handling; Enter/Escape pass through natively.
+  const focusMobileInput = useCallback(() => {
+    if (!touchDevice) return;
+    const el = mobileInputRef.current;
+    if (el && document.activeElement !== el) {
+      el.value = " ";
+      el.focus({ preventScroll: true });
+    }
+  }, [touchDevice]);
+
+  const onMobileInput = useCallback((e: React.FormEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    const v = el.value;
+    if (v.length < 1) {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", cancelable: true }),
+      );
+    } else {
+      for (const ch of v.slice(1)) {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ch === "\n" ? "Enter" : ch,
+            cancelable: true,
+          }),
+        );
+      }
+    }
+    el.value = " ";
+  }, []);
 
   const activeMode = MODES.find((m) => m.id === mode)!;
 
@@ -195,7 +236,27 @@ export default function TypingArena() {
         </nav>
         <p className="sub">{activeMode.desc}</p>
 
-        <div className="mode-body" key={mode}>
+        <div className="mode-body" key={mode} onClick={focusMobileInput}>
+          {touchDevice && (
+            <input
+              ref={mobileInputRef}
+              className="mobile-input"
+              type="text"
+              defaultValue=" "
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="go"
+              aria-hidden="true"
+              tabIndex={-1}
+              data-nta-mobile=""
+              onInput={onMobileInput}
+              onFocus={(e) => {
+                e.currentTarget.value = " ";
+              }}
+            />
+          )}
           {mode === "drill" && <DrillMode fx={fxBus} />}
           {mode === "words" && <WordsMode fx={fxBus} lang={lang} />}
           {mode === "quotes" && <QuotesMode fx={fxBus} lang={lang} />}
