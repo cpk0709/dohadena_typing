@@ -2,6 +2,10 @@
 
 키 입력마다 파티클, 충격파, 콤보, 글로우, Web Audio 효과가 반응하는 영문 타자 연습 페이지입니다.
 
+**🌐 라이브 데모: https://cpk0709.github.io/dohadena_typing/**
+
+`main` 브랜치에 푸시하면 GitHub Actions가 자동으로 GitHub Pages에 배포합니다.
+
 ## 실행
 
 ```bash
